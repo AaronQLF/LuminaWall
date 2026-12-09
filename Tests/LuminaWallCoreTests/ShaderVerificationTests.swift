@@ -5,10 +5,57 @@ import Testing
 
 @Suite("Metal Shader & GPU Verification")
 struct ShaderVerificationTests {
-    @Test("ShaderUniforms matches exact 112-byte Metal struct layout")
+    @Test("ShaderUniforms matches exact 128-byte Metal struct layout")
     func shaderUniformsLayout() {
-        #expect(MemoryLayout<ShaderUniforms>.stride == 112)
-        #expect(MemoryLayout<ShaderUniforms>.size == 112)
+        #expect(MemoryLayout<ShaderUniforms>.stride == 128)
+        #expect(MemoryLayout<ShaderUniforms>.size == 128)
+    }
+
+    @Test("All 13 Metal shaders visibly react to mouse movement on GPU")
+    func allShadersReactToMouse() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice(), "Metal GPU required")
+        let engine = try MetalShaderEngine(device: device)
+
+        // Pick one representative wallpaper per unique shader function
+        var seen = Set<String>()
+        let representatives = ShaderCatalog.stockWallpapers.filter { item in
+            guard let fn = item.shaderFunctionName else { return false }
+            return seen.insert(fn).inserted
+        }
+        #expect(representatives.count == 13)
+
+        let width = 96
+        let height = 54
+        let pixelCount = width * height
+
+        for item in representatives {
+            let frameLeft = try engine.renderOffscreen(
+                item: item,
+                width: width,
+                height: height,
+                time: item.previewTime,
+                mouse: SIMD2<Float>(0.20, 0.25),
+                mousePhysics: SIMD4<Float>(1.2, 0.6, 0.85, 1.0)
+            )
+            let frameRight = try engine.renderOffscreen(
+                item: item,
+                width: width,
+                height: height,
+                time: item.previewTime,
+                mouse: SIMD2<Float>(0.80, 0.75),
+                mousePhysics: SIMD4<Float>(-1.2, -0.6, 0.85, 1.0)
+            )
+
+            var totalDiff = 0.0
+            for i in 0..<pixelCount {
+                let idx = i * 4
+                totalDiff += Double(abs(Int(frameLeft[idx]) - Int(frameRight[idx])))
+                totalDiff += Double(abs(Int(frameLeft[idx + 1]) - Int(frameRight[idx + 1])))
+                totalDiff += Double(abs(Int(frameLeft[idx + 2]) - Int(frameRight[idx + 2])))
+            }
+            let meanDiff = totalDiff / Double(pixelCount * 3)
+            #expect(meanDiff > 2.0, "Shader '\(item.shaderFunctionName ?? item.id)' did not visibly react to mouse (meanDiff=\(meanDiff))")
+        }
     }
 
     @Test("All 56 stock Metal wallpapers compile, render rich distinct imagery, and animate on GPU")

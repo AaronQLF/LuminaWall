@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import simd
 
-/// 112-byte 16-byte-aligned uniform block matching Metal's `ShaderUniforms` exactly.
+/// 128-byte 16-byte-aligned uniform block matching Metal's `ShaderUniforms` exactly.
 public struct ShaderUniforms: Sendable {
     public var time: Float
     public var brightness: Float
@@ -18,6 +18,8 @@ public struct ShaderUniforms: Sendable {
     public var colorB: SIMD4<Float>
     public var colorC: SIMD4<Float>
     public var params: SIMD4<Float>
+    /// xy = smoothed mouse velocity, z = kinetic movement energy [0..1], w = reactivity strength [0..2]
+    public var mousePhysics: SIMD4<Float>
 
     public init(
         time: Float = 0,
@@ -33,7 +35,8 @@ public struct ShaderUniforms: Sendable {
         colorA: SIMD4<Float> = SIMD4<Float>(0.2, 0.8, 0.9, 1.0),
         colorB: SIMD4<Float> = SIMD4<Float>(0.7, 0.2, 0.8, 1.0),
         colorC: SIMD4<Float> = SIMD4<Float>(0.05, 0.08, 0.18, 1.0),
-        params: SIMD4<Float> = SIMD4<Float>(0.5, 0.5, 0.5, 0.5)
+        params: SIMD4<Float> = SIMD4<Float>(0.5, 0.5, 0.5, 0.5),
+        mousePhysics: SIMD4<Float> = SIMD4<Float>(0.0, 0.0, 0.0, 1.0)
     ) {
         self.time = time
         self.brightness = brightness
@@ -49,6 +52,7 @@ public struct ShaderUniforms: Sendable {
         self.colorB = colorB
         self.colorC = colorC
         self.params = params
+        self.mousePhysics = mousePhysics
     }
 
     public static func from(
@@ -59,6 +63,7 @@ public struct ShaderUniforms: Sendable {
         width: Float,
         height: Float,
         mouse: SIMD2<Float> = SIMD2<Float>(0.5, 0.5),
+        mousePhysics: SIMD4<Float> = SIMD4<Float>(0.0, 0.0, 0.0, 1.0),
         speed: Float = 1.0
     ) -> ShaderUniforms {
         ShaderUniforms(
@@ -75,7 +80,8 @@ public struct ShaderUniforms: Sendable {
             colorA: item.palette.primary.simd4,
             colorB: item.palette.secondary.simd4,
             colorC: item.palette.tertiary.simd4,
-            params: item.theme.paramsSIMD4
+            params: item.theme.paramsSIMD4,
+            mousePhysics: mousePhysics
         )
     }
 }
@@ -181,7 +187,8 @@ public final class MetalShaderEngine: @unchecked Sendable {
         time: Float,
         brightness: Float = 1.0,
         saturation: Float = 1.0,
-        mouse: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+        mouse: SIMD2<Float> = SIMD2<Float>(0.5, 0.5),
+        mousePhysics: SIMD4<Float> = SIMD4<Float>(0.0, 0.0, 0.0, 0.0)
     ) throws -> [UInt8] {
         guard let fragmentName = item.shaderFunctionName else {
             throw MetalEngineError.missingShaderFunction(item.id)
@@ -224,6 +231,7 @@ public final class MetalShaderEngine: @unchecked Sendable {
             width: Float(width),
             height: Float(height),
             mouse: mouse,
+            mousePhysics: mousePhysics,
             speed: item.defaultSpeed
         )
 

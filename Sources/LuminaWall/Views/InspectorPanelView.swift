@@ -102,8 +102,17 @@ struct InspectorPanelView: View {
 
                     Divider().opacity(0.3)
 
-                    Toggle("Interactive Mouse Parallax", isOn: $controller.settings.mouseReactive)
+                    Toggle("Mouse-Reactive Physics", isOn: $controller.settings.mouseReactive)
                         .toggleStyle(.switch)
+
+                    if controller.settings.mouseReactive {
+                        sliderRow(
+                            label: "Mouse Strength",
+                            valueText: String(format: "%.0f%%", controller.settings.mouseReactivity * 100),
+                            value: $controller.settings.mouseReactivity,
+                            range: 0.2...2.0
+                        )
+                    }
 
                     Toggle("Show on All Displays", isOn: $controller.settings.showOnAllDisplays)
                         .toggleStyle(.switch)

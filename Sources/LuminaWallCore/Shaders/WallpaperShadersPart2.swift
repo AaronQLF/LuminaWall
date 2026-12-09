@@ -4,15 +4,22 @@ enum WallpaperShadersPart2 {
     static let source: String = #"""
 
 // ============================================================================
-// 7. ZEN MARBLE INK FLOW (Suminagashi + Kintsugi Gold Veins)
+// 5. ZEN MARBLE INK FLOW (Interactive brush-swirl marbling + molten gold glow)
 // ============================================================================
 fragment float4 wallpaper_zen_ink(VertexOut in [[stage_in]], constant ShaderUniforms& u [[buffer(0)]]) {
     float2 uv = in.uv;
-    float2 p = (uv - 0.5) * float2(u.aspect, 1.0) * 1.7;
-    float2 m = (u.mouse - 0.5) * 0.28;
+    float2 rawP = (uv - 0.5) * float2(u.aspect, 1.0);
+    float2 mp = lw_mouse_p(u);
+    float react = u.mousePhysics.w;
+    float energy = u.mousePhysics.z;
+    float2 vel = u.mousePhysics.xy;
     float t = u.time * 0.13;
 
-    float2 z = p + m * 0.35 + float2(u.seed * 0.35, -u.seed * 0.25);
+    // Calligraphy brush stirring the liquid suminagashi ink & gold veins
+    float2 brushWarp = lw_vortex_warp(rawP, mp, vel, energy, react, 0.36, 1.75);
+    float2 p = (rawP + brushWarp) * 1.7;
+
+    float2 z = p + float2(u.seed * 0.35, -u.seed * 0.25);
     for (int i = 1; i <= 5; i++) {
         float fi = float(i);
         z.x += 0.34 / fi * sin(fi * 2.1 * z.y + t * (0.9 + fi * 0.15) + 1.4 * fi);
@@ -36,9 +43,11 @@ fragment float4 wallpaper_zen_ink(VertexOut in [[stage_in]], constant ShaderUnif
     col = mix(col, mistSlate, smoothstep(0.42, 0.78, t1));
     col = mix(col, warmIvory, smoothstep(0.74, 0.96, t1 * 0.82 + t2 * 0.28) * 0.78);
 
-    float veinMask = smoothstep(0.095, 0.015, abs(bands - 0.12)) * smoothstep(0.22, 0.68, swirl);
+    float distM = length(rawP - mp);
+    float goldWake = exp(-distM * 4.2) * react * (0.35 + 0.75 * energy);
+    float veinMask = smoothstep(0.095 + goldWake * 0.08, 0.015, abs(bands - 0.12)) * smoothstep(0.22, 0.68, swirl);
     float fineGold = smoothstep(0.055, 0.008, abs(fineBands + 0.35)) * smoothstep(0.45, 0.82, swirl) * 0.65;
-    float veinShimmer = 0.85 + 0.35 * sin(z.x * 5.0 + z.y * 4.0 + u.time * 0.8);
+    float veinShimmer = 0.85 + 0.35 * sin(z.x * 5.0 + z.y * 4.0 + u.time * 0.8) + goldWake * 0.65;
     col = mix(col, kintsugiGold * veinShimmer, clamp(veinMask + fineGold, 0.0, 1.0) * 0.92);
 
     float paper = (lw_noise(uv * u.resolution * 0.25) - 0.5) * 0.008;
@@ -48,15 +57,22 @@ fragment float4 wallpaper_zen_ink(VertexOut in [[stage_in]], constant ShaderUnif
 }
 
 // ============================================================================
-// 8. SYNTHWAVE HORIZON
+// 6. SYNTHWAVE HORIZON (Interactive steering tilt + laser shockwave grid)
 // ============================================================================
 fragment float4 wallpaper_synthwave_horizon(VertexOut in [[stage_in]], constant ShaderUniforms& u [[buffer(0)]]) {
     float2 uv = in.uv;
-    float2 p = (uv - 0.5) * float2(u.aspect, 1.0);
-    float2 m = (u.mouse - 0.5) * 0.08;
+    float2 rawP = (uv - 0.5) * float2(u.aspect, 1.0);
+    float2 mp = lw_mouse_p(u);
+    float react = u.mousePhysics.w;
+    float energy = u.mousePhysics.z;
     float t = u.time;
 
-    float horizonY = -0.05;
+    // Subtle cockpit banking roll & lateral steering as cursor moves across horizon
+    float bankAngle = -mp.x * 0.065 * react;
+    float2 p = lw_rot(bankAngle) * rawP;
+    float2 m = mp * 0.22 * react;
+
+    float horizonY = -0.05 - mp.y * 0.08 * react;
     float3 col = float3(0.0);
 
     if (p.y >= horizonY) {
@@ -77,12 +93,12 @@ fragment float4 wallpaper_synthwave_horizon(VertexOut in [[stage_in]], constant 
             col += float3(0.85, 0.92, 1.0) * star * tw * smoothstep(0.25, 0.72, skyT);
         }
 
-        float2 sunCenter = float2(0.0 + m.x * 0.35, 0.16);
+        float2 sunCenter = float2(m.x * 0.85, horizonY + 0.21);
         float2 sp = p - sunCenter;
         float sunRadius = 0.22;
         float sunDist = length(sp);
 
-        col += u.colorA.rgb * exp(-sunDist * 3.8) * 0.55;
+        col += u.colorA.rgb * exp(-sunDist * 3.8) * (0.55 + 0.25 * energy * react);
 
         if (sunDist < sunRadius) {
             float sunGrad = clamp((sp.y + sunRadius) / (2.0 * sunRadius), 0.0, 1.0);
@@ -99,8 +115,8 @@ fragment float4 wallpaper_synthwave_horizon(VertexOut in [[stage_in]], constant 
             col = mix(col, sunCol, edge * sliceMask);
         }
 
-        float mx = p.x * 2.4 + m.x * 0.6 + u.seed * 0.8;
-        float valley = smoothstep(0.10, 0.55, abs(p.x));
+        float mx = p.x * 2.4 + m.x * 1.35 + u.seed * 0.8;
+        float valley = smoothstep(0.10, 0.55, abs(p.x - m.x * 0.4));
         float mtnHeight = horizonY + (0.025 + valley * 0.16) * (0.45 + 0.55 * lw_ridged_fbm(float2(mx * 1.8 + 2.3, 1.7), 4));
         if (p.y < mtnHeight) {
             float rim = smoothstep(0.012, 0.0, mtnHeight - p.y);
@@ -111,10 +127,10 @@ fragment float4 wallpaper_synthwave_horizon(VertexOut in [[stage_in]], constant 
     } else {
         float depth = max(horizonY - p.y, 0.004);
         float z = 0.28 / depth;
-        float x = (p.x + m.x * 0.5) * z;
+        float x = (p.x + m.x * 1.25) * z;
 
         float gridX = abs(fract(x * 1.35 + 0.5) - 0.5);
-        float gridZ = abs(fract(z * 0.85 - t * 1.15) - 0.5);
+        float gridZ = abs(fract(z * 0.85 - t * (1.15 + 0.35 * energy * react)) - 0.5);
 
         float lineWidthX = clamp(0.018 * z * 0.35 + 0.014, 0.012, 0.12);
         float lineWidthZ = clamp(0.016 * z * 0.25 + 0.012, 0.012, 0.12);
@@ -124,23 +140,29 @@ fragment float4 wallpaper_synthwave_horizon(VertexOut in [[stage_in]], constant 
         float grid = max(lx, lz);
         float gridGlow = exp(-gridX * 14.0) * 0.35 + exp(-gridZ * 14.0) * 0.35;
 
+        // Neon shockwave pulse surging across the highway beneath the cursor!
+        float distM = length(rawP - mp);
+        float cursorPulse = exp(-distM * 4.5) * react * (0.85 + 0.95 * energy);
+        float pulseRing = exp(-abs(distM - fract(t * 0.9) * 0.45) * 28.0) * energy * react;
+
         float distFade = exp(-depth * 0.6) * smoothstep(0.0, 0.035, depth);
         float3 groundBase = mix(u.colorA.rgb * 0.12, float3(0.018, 0.010, 0.055), smoothstep(0.0, 0.35, depth));
         float3 gridCol = mix(u.colorB.rgb * 1.25, u.colorA.rgb * 1.15, smoothstep(0.08, 0.42, depth));
 
-        float centerReflect = exp(-abs(p.x) * 6.5) * exp(-depth * 3.2);
-        col = groundBase + gridCol * (grid * 1.1 + gridGlow * 0.45) * distFade;
+        float centerReflect = exp(-abs(p.x - m.x * 0.6) * 6.5) * exp(-depth * 3.2);
+        col = groundBase + gridCol * (grid * (1.1 + cursorPulse) + gridGlow * (0.45 + cursorPulse * 0.6)) * distFade;
         col += u.colorA.rgb * centerReflect * 0.58;
+        col += u.colorB.rgb * 1.35 * pulseRing * grid * 0.85;
     }
 
     float horizonLine = exp(-abs(p.y - horizonY) * 95.0);
-    col += mix(u.colorA.rgb, u.colorB.rgb, 0.45) * 1.25 * horizonLine * 0.85;
+    col += mix(u.colorA.rgb, u.colorB.rgb, 0.45) * 1.25 * horizonLine * (0.85 + 0.35 * energy * react);
 
     return lw_finalize(col, uv, u, 0.18);
 }
 
 // ============================================================================
-// 9. PRISM CAUSTICS (Sleek Fluted Crystal Glass Spectral Ribbons)
+// 7. PRISM CAUSTICS (Interactive studio spotlight refracting through fluted glass)
 // ============================================================================
 static inline float lw_prism_arc(float2 p, float t, float shift) {
     float acc = 0.0;
@@ -157,7 +179,9 @@ static inline float lw_prism_arc(float2 p, float t, float shift) {
 fragment float4 wallpaper_prism_caustics(VertexOut in [[stage_in]], constant ShaderUniforms& u [[buffer(0)]]) {
     float2 uv = in.uv;
     float2 p = (uv - 0.5) * float2(u.aspect, 1.0);
-    float2 m = (u.mouse - 0.5) * 0.22;
+    float2 mp = lw_mouse_p(u);
+    float react = u.mousePhysics.w;
+    float energy = u.mousePhysics.z;
     float t = u.time * 0.55;
 
     float ribFreq = 44.0 + u.params.x * 26.0;
@@ -165,42 +189,64 @@ fragment float4 wallpaper_prism_caustics(VertexOut in [[stage_in]], constant Sha
     float rib = sin(ribPhase);
     float ribSlope = cos(ribPhase);
 
-    float2 q = p + float2(ribSlope * 0.018, rib * 0.008) + m * 0.30;
-    q = lw_rot(-0.18 + u.params.y * 0.4) * q;
+    // Chromatic dispersion shifts strongly with cursor beam position!
+    float2 q = p + float2(ribSlope * 0.018, rib * 0.008) - mp * 0.32 * react;
+    q = lw_rot(-0.18 + u.params.y * 0.4 + mp.x * 0.22 * react) * q;
 
-    float rVal = lw_prism_arc(q + float2(0.042,  0.022), t + u.seed,  0.18);
-    float gVal = lw_prism_arc(q,                         t + u.seed,  0.00);
-    float bVal = lw_prism_arc(q - float2(0.042,  0.022), t + u.seed, -0.18);
+    float disp = 0.042 + 0.025 * energy * react;
+    float rVal = lw_prism_arc(q + float2(disp,  0.022), t + u.seed,  0.18);
+    float gVal = lw_prism_arc(q,                        t + u.seed,  0.00);
+    float bVal = lw_prism_arc(q - float2(disp,  0.022), t + u.seed, -0.18);
+
+    // Movable prismatic spotlight right behind the fluted glass at the cursor!
+    float2 dR = (p + float2(ribSlope * 0.024 + 0.032, 0.0)) - mp;
+    float2 dG = (p + float2(ribSlope * 0.024,         0.0)) - mp;
+    float2 dB = (p + float2(ribSlope * 0.024 - 0.032, 0.0)) - mp;
+    float spotR = exp(-length(dR * float2(1.0, 1.4)) * 4.2);
+    float spotG = exp(-length(dG * float2(1.0, 1.4)) * 4.2);
+    float spotB = exp(-length(dB * float2(1.0, 1.4)) * 4.2);
+    float3 cursorSpectrum = (u.colorA.rgb * spotR + mix(u.colorA.rgb, u.colorB.rgb, 0.5) * spotG + u.colorB.rgb * spotB) * react * (0.72 + 0.55 * energy);
 
     float3 spectrum = float3(0.0);
     spectrum += u.colorA.rgb * 1.25 * rVal * 0.65;
     spectrum += mix(u.colorA.rgb, u.colorB.rgb, 0.5) * 1.20 * gVal * 0.55;
     spectrum += u.colorB.rgb * 1.25 * bVal * 0.68;
+    spectrum += cursorSpectrum;
 
     float3 base = u.colorC.rgb * 0.22 + float3(0.012, 0.015, 0.028);
     float fluteHighlight = pow(max(rib * 0.5 + 0.5, 0.0), 6.0);
     float3 col = base + spectrum * (0.78 + 0.38 * fluteHighlight);
-    col += (spectrum * 0.45 + float3(0.12, 0.15, 0.22)) * pow(max(ribSlope, 0.0), 12.0) * 0.35;
+    col += (spectrum * 0.45 + float3(0.12, 0.15, 0.22)) * pow(max(ribSlope, 0.0), 12.0) * 0.38;
 
     return lw_finalize(col, uv, u, 0.18);
 }
 
 // ============================================================================
-// 10. VOLCANIC EMBER DRIFT
+// 8. VOLCANIC / PLASMA EMBER DRIFT (Interactive updraft vortex & ember flare)
 // ============================================================================
 fragment float4 wallpaper_ember_drift(VertexOut in [[stage_in]], constant ShaderUniforms& u [[buffer(0)]]) {
     float2 uv = in.uv;
-    float2 p = (uv - 0.5) * float2(u.aspect, 1.0);
-    float2 m = (u.mouse - 0.5) * 0.18;
+    float2 rawP = (uv - 0.5) * float2(u.aspect, 1.0);
+    float2 mp = lw_mouse_p(u);
+    float react = u.mousePhysics.w;
+    float energy = u.mousePhysics.z;
+    float2 vel = u.mousePhysics.xy;
     float t = u.time * 0.45;
 
-    float heat = lw_fbm(float2(p.x * 2.2 + m.x * 0.4 + u.seed, p.y * 1.8 - t * 0.55), 5);
+    // Cursor swirls embers and fans molten heat brighter where you sweep!
+    float2 swirlWake = lw_vortex_warp(rawP, mp, vel, energy, react, 0.34, 1.45);
+    float2 p = rawP + swirlWake;
+    float distM = length(rawP - mp);
+    float fanGlow = exp(-distM * 3.8) * react * (0.45 + 0.95 * energy);
+
+    float heat = lw_fbm(float2(p.x * 2.2 + u.seed, p.y * 1.8 - t * 0.55), 5);
     float heat2 = lw_fbm(float2(p.x * 3.8 - t * 0.25, p.y * 2.6 - t * 0.85), 4);
 
     float bottomGlow = pow(clamp(1.0 - uv.y, 0.0, 1.0), 1.9);
     float3 col = u.colorC.rgb * 0.35 + float3(0.012, 0.008, 0.010);
     col += u.colorB.rgb * 0.65 * bottomGlow * (0.55 + 0.85 * heat);
     col += u.colorA.rgb * 0.95 * pow(bottomGlow, 2.3) * heat2 * 1.15;
+    col += mix(u.colorB.rgb, u.colorA.rgb, 0.65) * fanGlow * (0.55 + 0.75 * heat);
 
     float smoke = smoothstep(0.32, 0.78, heat * 0.7 + heat2 * 0.3);
     col = mix(col, col * 0.48 + u.colorB.rgb * 0.14, smoke * smoothstep(0.12, 0.85, uv.y) * 0.55);
@@ -211,7 +257,7 @@ fragment float4 wallpaper_ember_drift(VertexOut in [[stage_in]], constant Shader
         float speedY = 0.38 + fl * 0.22;
         float sway = sin(uv.y * (3.5 + fl) + t * 0.9 + fl * 2.1) * 0.18;
 
-        float2 ep = (p + float2(sway + m.x * (0.15 + fl * 0.1), -t * speedY * 0.45)) * scale;
+        float2 ep = (p + float2(sway, -t * speedY * 0.45)) * scale;
         float2 id = floor(ep);
         float2 gv = fract(ep) - 0.5;
 
@@ -228,14 +274,14 @@ fragment float4 wallpaper_ember_drift(VertexOut in [[stage_in]], constant Shader
                 float dist = length(d);
 
                 float flicker = 0.55 + 0.45 * sin(t * (4.0 + rnd * 8.0) + rnd * 50.0);
-                float size = mix(0.055, 0.022, fl / 3.0) * (0.6 + 0.8 * rnd);
+                float size = mix(0.055, 0.022, fl / 3.0) * (0.6 + 0.8 * rnd) * (1.0 + fanGlow * 0.45);
                 float core = smoothstep(size, size * 0.12, dist);
                 float halo = exp(-dist * (9.5 + fl * 2.0)) * 0.55;
 
-                float temp = clamp(1.15 - uv.y * 0.75 + rnd * 0.25, 0.0, 1.0);
+                float temp = clamp(1.15 - uv.y * 0.75 + rnd * 0.25 + fanGlow * 0.4, 0.0, 1.0);
                 float3 sparkCol = mix(u.colorB.rgb * 1.25, mix(u.colorA.rgb * 1.35, float3(1.45, 1.35, 1.05), 0.35), temp);
                 float depthFade = 1.0 - fl * 0.16;
-                col += sparkCol * (core * 1.15 + halo) * flicker * depthFade;
+                col += sparkCol * (core * 1.15 + halo) * flicker * depthFade * (1.0 + fanGlow * 0.85);
             }
         }
     }
@@ -244,7 +290,7 @@ fragment float4 wallpaper_ember_drift(VertexOut in [[stage_in]], constant Shader
 }
 
 // ============================================================================
-// 11. DIGITAL RAIN (Theme-driven Matrix / Cyber Code Cascades)
+// 9. DIGITAL RAIN (Interactive cursor decryption scanner & glyph surge)
 // ============================================================================
 static inline float lw_glyph_mask(float2 cellUV, float seed) {
     float2 g = floor(cellUV * float2(4.0, 5.0));
@@ -263,18 +309,29 @@ static inline float lw_glyph_mask(float2 cellUV, float seed) {
 
 fragment float4 wallpaper_digital_rain(VertexOut in [[stage_in]], constant ShaderUniforms& u [[buffer(0)]]) {
     float2 uv = in.uv;
-    float2 m = (u.mouse - 0.5) * 0.04;
+    float2 p = (uv - 0.5) * float2(u.aspect, 1.0);
+    float2 mp = lw_mouse_p(u);
+    float react = u.mousePhysics.w;
+    float energy = u.mousePhysics.z;
+    float2 m = mp * 0.08 * react;
     float t = u.time;
 
+    float distM = length(p - mp);
+    float scanAura = exp(-distM * 4.5) * react * (0.75 + 0.85 * energy);
+    float scanRing = exp(-abs(distM - (0.14 + 0.08 * energy)) * 38.0) * react * (0.35 + 0.65 * energy);
+
     float3 col = u.colorC.rgb * 0.32 + float3(0.005, 0.008, 0.010);
-    col += u.colorB.rgb * 0.12 * exp(-length((uv - 0.5) * float2(u.aspect, 1.0)) * 1.8);
+    col += u.colorB.rgb * 0.12 * exp(-length(p) * 1.8);
+    col += u.colorA.rgb * 0.22 * scanAura;
 
     for (int layer = 0; layer < 3; layer++) {
         float fl = float(layer);
         float cols = (layer == 0) ? 44.0 : ((layer == 1) ? 68.0 : 96.0);
         float rows = cols / max(u.aspect, 0.5) * 0.58;
 
-        float2 luv = uv + m * (0.35 + fl * 0.35);
+        // Subtle radial lens wave on glyph grid near cursor
+        float2 rippleUV = (p - mp) * exp(-distM * 7.0) * 0.014 * react;
+        float2 luv = uv + rippleUV + m * (0.35 + fl * 0.35);
         float2 grid = float2(luv.x * cols, luv.y * rows);
         float2 cellID = floor(grid);
         float2 cellUV = fract(grid);
@@ -288,22 +345,26 @@ fragment float4 wallpaper_digital_rain(VertexOut in [[stage_in]], constant Shade
         float isActive = step(0.0, streamPos) * step(streamPos, trailLen);
         float isHead = smoothstep(1.6, 0.0, streamPos);
 
-        float charTime = floor(t * (3.5 + colSeed * 5.0) + lw_hash21(cellID + fl * 17.0) * 12.0);
+        // Glyphs near cursor rapidly decrypt & flare bright white-hot!
+        float mutateRate = (3.5 + colSeed * 5.0) + scanAura * 14.0;
+        float charTime = floor(t * mutateRate + lw_hash21(cellID + fl * 17.0) * 12.0);
         float glyphSeed = lw_hash21(cellID + float2(charTime * 0.37, fl * 23.0 + u.seed));
         float glyph = lw_glyph_mask(cellUV, glyphSeed);
 
-        float brightness = pow(trail, 2.2) * isActive;
+        float brightness = max(pow(trail, 2.2) * isActive, scanAura * 0.85 * (layer == 0 ? 1.0 : 0.4));
         float depthWeight = (layer == 0) ? 1.0 : ((layer == 1) ? 0.52 : 0.25);
 
         float3 tailCol = mix(u.colorB.rgb * 1.15, u.colorA.rgb * 1.15, trail);
-        float3 headCol = mix(u.colorA.rgb, float3(1.35, 1.42, 1.38), 0.65);
+        float3 headCol = mix(u.colorA.rgb, float3(1.38, 1.45, 1.42), 0.70);
 
-        float3 charColor = mix(tailCol, headCol, isHead);
+        float3 charColor = mix(tailCol, headCol, clamp(isHead + scanAura * 0.85, 0.0, 1.0));
         col += charColor * glyph * (brightness * 0.95 + isHead * 0.95) * depthWeight;
 
         float headGlow = exp(-abs(streamPos) * 0.45) * isActive * depthWeight;
         col += u.colorA.rgb * 0.28 * headGlow * 0.32;
     }
+
+    col += mix(u.colorA.rgb, float3(1.3, 1.4, 1.4), 0.5) * scanRing * 0.55;
 
     float scan = 0.96 + 0.04 * sin(uv.y * u.resolution.y * 0.8);
     col *= scan;

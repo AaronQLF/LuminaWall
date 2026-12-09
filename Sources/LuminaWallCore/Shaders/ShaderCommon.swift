@@ -20,6 +20,7 @@ struct ShaderUniforms {
     float4 colorB;
     float4 colorC;
     float4 params;
+    float4 mousePhysics;
 };
 
 struct VertexOut {
@@ -48,6 +49,10 @@ constant float LW_TAU = 6.28318530718;
 
 static inline float lw_mod(float x, float y) {
     return x - y * floor(x / y);
+}
+
+static inline float lw_safe_atan2(float y, float x) {
+    return (abs(x) + abs(y) > 1e-5) ? atan2(y, x) : 0.0;
 }
 
 static inline float2 lw_mod2(float2 x, float2 y) {
@@ -117,6 +122,30 @@ static inline float lw_ridged_fbm(float2 p, int octaves) {
 
 static inline float3 lw_palette(float t, float3 a, float3 b, float3 c, float3 d) {
     return a + b * cos(LW_TAU * (c * t + d));
+}
+
+static inline float2 lw_mouse_p(constant ShaderUniforms& u) {
+    return (u.mouse - 0.5) * float2(u.aspect, 1.0);
+}
+
+static inline float2 lw_vortex_warp(
+    float2 p,
+    float2 mp,
+    float2 vel,
+    float energy,
+    float react,
+    float radius,
+    float strength
+) {
+    if (react <= 0.001) return float2(0.0);
+    float2 d = p - mp;
+    float dist = length(d);
+    float falloff = exp(-(dist * dist) / max(radius * radius, 0.001));
+    // Smooth tangential swirl + directional wake drag in direction of cursor movement
+    float swirlAngle = falloff * react * strength * (0.45 + energy * 1.15);
+    float2 swirled = (lw_rot(swirlAngle) * d) - d;
+    float2 drag = -vel * falloff * react * (0.09 * strength);
+    return swirled + drag;
 }
 
 static inline float3 lw_aces_tonemap(float3 x) {

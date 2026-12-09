@@ -54,6 +54,7 @@ struct LiveWallpaperPreview: NSViewRepresentable {
                 mv.brightness = Float(settings.brightness)
                 mv.saturation = Float(settings.saturation)
                 mv.mouseReactive = settings.mouseReactive
+                mv.mouseReactivity = Float(settings.mouseReactivity)
                 mv.preferredFPS = settings.targetFPS
                 mv.renderScale = 1.0
                 mv.isPlaying = isPlaying

@@ -15,12 +15,16 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
     private var elapsedTime: Double = 0
     private var lastFrameTimestamp: CFTimeInterval = CACurrentMediaTime()
     private var smoothedMouse: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+    private var smoothedVelocity: SIMD2<Float> = .zero
+    private var mouseEnergy: Float = 0.0
+    private var smoothedReactivity: Float = 0.0
 
     public var isDesktopSurface: Bool = false
     public var speed: Float = 1.0
     public var brightness: Float = 1.0
     public var saturation: Float = 1.0
     public var mouseReactive: Bool = true
+    public var mouseReactivity: Float = 1.0
     public var renderScale: CGFloat = 0.75 {
         didSet { updateDrawableSize() }
     }
@@ -123,10 +127,13 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
 
     private func updateMousePosition(dt: Float) {
         let target: SIMD2<Float>
-        if mouseReactive {
+        var cursorInsideSurface = false
+
+        if mouseReactive && mouseReactivity > 0.01 {
             if isDesktopSurface, let screen = window?.screen ?? NSScreen.main {
                 let mouseLoc = NSEvent.mouseLocation
                 let frame = screen.frame
+                cursorInsideSurface = frame.contains(mouseLoc)
                 let nx = Float((mouseLoc.x - frame.minX) / max(frame.width, 1))
                 let ny = Float((mouseLoc.y - frame.minY) / max(frame.height, 1))
                 target = SIMD2<Float>(min(max(nx, 0), 1), min(max(ny, 0), 1))
@@ -135,6 +142,7 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
                 let windowPoint = window.convertPoint(fromScreen: screenPoint)
                 let localPoint = convert(windowPoint, from: nil)
                 if bounds.width > 1 && bounds.height > 1 && bounds.contains(localPoint) {
+                    cursorInsideSurface = true
                     let nx = Float(localPoint.x / bounds.width)
                     let ny = Float(localPoint.y / bounds.height)
                     target = SIMD2<Float>(min(max(nx, 0), 1), min(max(ny, 0), 1))
@@ -148,8 +156,26 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
             target = SIMD2<Float>(0.5, 0.5)
         }
 
-        let smoothFactor = min(1.0, max(0.02, dt * 4.5))
+        let prevMouse = smoothedMouse
+        let smoothFactor = min(1.0, max(0.05, dt * (cursorInsideSurface ? 13.0 : 4.0)))
         smoothedMouse = smoothedMouse + (target - smoothedMouse) * smoothFactor
+
+        let rawVel = (smoothedMouse - prevMouse) / max(dt, 1.0 / 120.0)
+        let clampedVel = SIMD2<Float>(
+            min(max(rawVel.x, -4.0), 4.0),
+            min(max(rawVel.y, -4.0), 4.0)
+        )
+        let velSmooth = min(1.0, max(0.05, dt * 9.0))
+        smoothedVelocity = smoothedVelocity + (clampedVel - smoothedVelocity) * velSmooth
+
+        let speedMag = simd_length(smoothedVelocity)
+        let energyBoost = cursorInsideSurface ? min(1.0, speedMag * 0.75) : 0.0
+        let energyDecay = exp(-dt * 2.4)
+        mouseEnergy = max(energyBoost, mouseEnergy * energyDecay)
+
+        let targetReactivity = (mouseReactive && cursorInsideSurface) ? mouseReactivity : 0.0
+        let reactSmooth = min(1.0, max(0.04, dt * 6.0))
+        smoothedReactivity = smoothedReactivity + (targetReactivity - smoothedReactivity) * reactSmooth
     }
 
     // MARK: - MTKViewDelegate
@@ -188,6 +214,12 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
             width: width,
             height: height,
             mouse: smoothedMouse,
+            mousePhysics: SIMD4<Float>(
+                smoothedVelocity.x,
+                smoothedVelocity.y,
+                mouseEnergy,
+                smoothedReactivity
+            ),
             speed: speed
         )
 

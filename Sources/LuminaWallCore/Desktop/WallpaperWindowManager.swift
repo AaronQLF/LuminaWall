@@ -296,6 +296,7 @@ public final class WallpaperWindowManager {
         view.brightness = Float(settings.brightness)
         view.saturation = Float(settings.saturation)
         view.mouseReactive = settings.mouseReactive
+        view.mouseReactivity = Float(settings.mouseReactivity)
         view.preferredFPS = settings.targetFPS
         view.renderScale = CGFloat(settings.renderScale)
     }
