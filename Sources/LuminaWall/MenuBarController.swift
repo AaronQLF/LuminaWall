@@ -102,8 +102,9 @@ final class MenuBarController: NSObject {
             )
             let catMenu = NSMenu()
             for item in items {
+                let lockedPrefix = controller.isLocked(item) ? "🔒 " : ""
                 let entry = NSMenuItem(
-                    title: item.name,
+                    title: "\(lockedPrefix)\(item.name)",
                     action: #selector(handleSelectStock(_:)),
                     keyEquivalent: ""
                 )
@@ -119,12 +120,22 @@ final class MenuBarController: NSObject {
         menu.addItem(stockMenuItem)
 
         let importItem = NSMenuItem(
-            title: "Import Custom Video…",
+            title: controller.isProUnlocked ? "Import Custom Video…" : "Import Custom Video… (PRO)",
             action: #selector(handleImportVideo),
             keyEquivalent: "o"
         )
         importItem.target = self
         menu.addItem(importItem)
+
+        if !controller.isProUnlocked {
+            let upgradeItem = NSMenuItem(
+                title: "Upgrade to LuminaWall Pro…",
+                action: #selector(handleUpgradePro),
+                keyEquivalent: ""
+            )
+            upgradeItem.target = self
+            menu.addItem(upgradeItem)
+        }
 
         menu.addItem(.separator())
 
@@ -160,7 +171,15 @@ final class MenuBarController: NSObject {
               let item = controller.stockWallpapers.first(where: { $0.id == id }) else {
             return
         }
+        if controller.isLocked(item) {
+            onOpenGallery()
+        }
         controller.selectWallpaper(item)
+    }
+
+    @objc private func handleUpgradePro() {
+        onOpenGallery()
+        controller.presentPaywall(for: .proWallpapers)
     }
 
     @objc private func handleImportVideo() {

@@ -7,6 +7,7 @@ struct WallpaperCardView: View {
     let thumbnail: NSImage?
     let isSelected: Bool
     let isHovered: Bool
+    let isLocked: Bool
     let onAppearCard: () -> Void
     let onHoverChange: (Bool) -> Void
     let onSelect: () -> Void
@@ -46,6 +47,23 @@ struct WallpaperCardView: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(Color.accentColor, in: Capsule())
+                        } else if isLocked {
+                            HStack(spacing: 4) {
+                                Image(systemName: "crown.fill")
+                                Text("PRO")
+                            }
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(red: 1.0, green: 0.84, blue: 0.32), Color(red: 1.0, green: 0.62, blue: 0.16)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: Capsule()
+                            )
                         }
                     }
                     .padding(8)

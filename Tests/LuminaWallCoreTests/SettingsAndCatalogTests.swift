@@ -76,4 +76,54 @@ struct SettingsAndCatalogTests {
         )
         #expect(resolved.id == ShaderCatalog.defaultWallpaper.id)
     }
+
+    @Test("Pro license key validation and Free vs Pro feature gating")
+    func proEntitlementsAndPaywallEnforcement() {
+        let items = ShaderCatalog.stockWallpapers
+        let freeItems = items.filter { !$0.isPro }
+        let proItems = items.filter { $0.isPro }
+        #expect(freeItems.count == 18)
+        #expect(proItems.count == 38)
+
+        // License validator accepts generated keys and rejects tampered/malformed keys
+        let validKey = ProLicenseValidator.generateKey(payload: "A7K9")
+        #expect(ProLicenseValidator.isValid(validKey))
+        #expect(ProLicenseValidator.isValid(validKey.lowercased()))
+        #expect(!ProLicenseValidator.isValid("LUMINA-PRO-A7K9-ZZZZ"))
+        #expect(!ProLicenseValidator.isValid("INVALID-KEY"))
+
+        // Free tier enforces caps at the engine level
+        let proWallpaperID = proItems[0].id
+        let maxed = WallpaperSettings(
+            selectedWallpaperID: proWallpaperID,
+            targetFPS: 240,
+            renderScale: 1.0,
+            mouseReactive: true,
+            mouseReactivity: 1.8,
+            showOnAllDisplays: true
+        )
+
+        let freeEffective = ProEntitlementStore.effectiveSettings(maxed, isPro: false)
+        #expect(freeEffective.targetFPS == 60)
+        #expect(freeEffective.renderScale == 0.75)
+        #expect(freeEffective.mouseReactive == false)
+        #expect(freeEffective.showOnAllDisplays == false)
+        #expect(freeEffective.selectedWallpaperID == WallpaperSettings.defaultWallpaperID)
+
+        // Pro tier unlocks all settings untouched
+        let proEffective = ProEntitlementStore.effectiveSettings(maxed, isPro: true)
+        #expect(proEffective.targetFPS == 240)
+        #expect(proEffective.renderScale == 1.0)
+        #expect(proEffective.mouseReactive == true)
+        #expect(proEffective.showOnAllDisplays == true)
+        #expect(proEffective.selectedWallpaperID == proWallpaperID)
+
+        // Store persistence round-trip
+        let suite = "com.luminawall.pro.tests.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let store = ProEntitlementStore(suiteName: suite)
+        #expect(store.loadStatus() == .free)
+        store.saveStatus(.pro(plan: .lifetime, licenseKey: validKey))
+        #expect(store.loadStatus().isProUnlocked)
+    }
 }

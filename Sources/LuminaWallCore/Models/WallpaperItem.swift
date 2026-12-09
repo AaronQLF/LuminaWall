@@ -95,6 +95,7 @@ public struct WallpaperItem: Identifiable, Codable, Hashable, Sendable {
     public let theme: ShaderThemeConfig
     public let defaultSpeed: Float
     public let previewTime: Float
+    public let isPro: Bool
     public let tags: [String]
 
     public init(
@@ -107,6 +108,7 @@ public struct WallpaperItem: Identifiable, Codable, Hashable, Sendable {
         theme: ShaderThemeConfig = ShaderThemeConfig(),
         defaultSpeed: Float = 1.0,
         previewTime: Float = 12.0,
+        isPro: Bool = false,
         tags: [String] = []
     ) {
         self.id = id
@@ -118,6 +120,7 @@ public struct WallpaperItem: Identifiable, Codable, Hashable, Sendable {
         self.theme = theme
         self.defaultSpeed = defaultSpeed
         self.previewTime = previewTime
+        self.isPro = isPro
         self.tags = tags
     }
 

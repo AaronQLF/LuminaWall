@@ -32,6 +32,9 @@ struct GalleryWindowView: View {
         .frame(minWidth: 940, minHeight: 640)
         .background(Color(nsColor: .windowBackgroundColor))
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $controller.isPaywallPresented) {
+            ProPaywallSheet(controller: controller)
+        }
     }
 
     private var headerBar: some View {
@@ -80,6 +83,33 @@ struct GalleryWindowView: View {
             .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             Button {
+                controller.presentPaywall(for: .proWallpapers)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: controller.isProUnlocked ? "crown.fill" : "crown")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(controller.isProUnlocked ? controller.proStatus.badgeLabel : "Upgrade to Pro")
+                        .font(.system(size: 11.5, weight: .bold))
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(
+                    controller.isProUnlocked
+                        ? AnyShapeStyle(Color.yellow.opacity(0.18))
+                        : AnyShapeStyle(
+                            LinearGradient(
+                                colors: [Color(red: 1.0, green: 0.80, blue: 0.25), Color(red: 1.0, green: 0.52, blue: 0.14)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        ),
+                    in: Capsule()
+                )
+                .foregroundStyle(controller.isProUnlocked ? Color.yellow : Color.black)
+            }
+            .buttonStyle(.plain)
+
+            Button {
                 controller.selectRandomWallpaper()
             } label: {
                 Label("Shuffle", systemImage: "shuffle")
@@ -107,7 +137,7 @@ struct GalleryWindowView: View {
         ZStack(alignment: .bottomLeading) {
             LiveWallpaperPreview(
                 item: controller.activeWallpaper,
-                settings: controller.settings,
+                settings: controller.effectiveSettings,
                 isPlaying: controller.settings.isPlaying
             )
             .frame(height: 235)
@@ -261,6 +291,7 @@ struct GalleryWindowView: View {
                         thumbnail: controller.thumbnails[item.id],
                         isSelected: controller.activeWallpaper.id == item.id,
                         isHovered: controller.hoveredWallpaperID == item.id,
+                        isLocked: controller.isLocked(item),
                         onAppearCard: {
                             controller.ensureThumbnail(for: item)
                         },

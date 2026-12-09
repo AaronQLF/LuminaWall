@@ -36,7 +36,7 @@ struct InspectorPanelView: View {
                             Circle()
                                 .fill(Color.green)
                                 .frame(width: 7, height: 7)
-                            Text("Running on Metal GPU (\(controller.settings.targetFPS) Hz)")
+                            Text("Running on Metal GPU (\(controller.effectiveSettings.targetFPS) Hz)")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -84,12 +84,21 @@ struct InspectorPanelView: View {
                             Text("Refresh Rate")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
+                            if !controller.isProUnlocked {
+                                proBadge("120–240Hz PRO")
+                            }
                             Spacer()
-                            Text("\(controller.settings.targetFPS) Hz")
+                            Text("\(controller.effectiveSettings.targetFPS) Hz")
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(.primary)
                         }
-                        Picker("Refresh Rate", selection: $controller.settings.targetFPS) {
+                        Picker(
+                            "Refresh Rate",
+                            selection: Binding(
+                                get: { controller.effectiveSettings.targetFPS },
+                                set: { controller.setTargetFPS($0) }
+                            )
+                        ) {
                             ForEach(WallpaperSettings.supportedRefreshRates, id: \.self) { hz in
                                 Text("\(hz)").tag(hz)
                             }
@@ -103,10 +112,21 @@ struct InspectorPanelView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Render Quality")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Picker("Render Quality", selection: $controller.settings.renderScale) {
+                        HStack {
+                            Text("Render Quality")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            if !controller.isProUnlocked {
+                                proBadge("Retina PRO")
+                            }
+                        }
+                        Picker(
+                            "Render Quality",
+                            selection: Binding(
+                                get: { controller.effectiveSettings.renderScale },
+                                set: { controller.setRenderScale($0) }
+                            )
+                        ) {
                             Text("Eco").tag(0.5)
                             Text("Balanced").tag(0.75)
                             Text("Retina").tag(1.0)
@@ -117,10 +137,21 @@ struct InspectorPanelView: View {
 
                     Divider().opacity(0.3)
 
-                    Toggle("Mouse-Reactive Physics", isOn: $controller.settings.mouseReactive)
+                    HStack {
+                        Toggle(
+                            "Mouse-Reactive Physics",
+                            isOn: Binding(
+                                get: { controller.effectiveSettings.mouseReactive },
+                                set: { controller.setMouseReactive($0) }
+                            )
+                        )
                         .toggleStyle(.switch)
+                        if !controller.isProUnlocked {
+                            proBadge("PRO")
+                        }
+                    }
 
-                    if controller.settings.mouseReactive {
+                    if controller.effectiveSettings.mouseReactive {
                         sliderRow(
                             label: "Mouse Strength",
                             valueText: String(format: "%.0f%%", controller.settings.mouseReactivity * 100),
@@ -129,8 +160,19 @@ struct InspectorPanelView: View {
                         )
                     }
 
-                    Toggle("Show on All Displays", isOn: $controller.settings.showOnAllDisplays)
+                    HStack {
+                        Toggle(
+                            "Show on All Displays",
+                            isOn: Binding(
+                                get: { controller.effectiveSettings.showOnAllDisplays },
+                                set: { controller.setShowOnAllDisplays($0) }
+                            )
+                        )
                         .toggleStyle(.switch)
+                        if !controller.isProUnlocked {
+                            proBadge("PRO")
+                        }
+                    }
 
                     Toggle("Pause in Low Power Mode", isOn: $controller.settings.pauseOnLowPowerMode)
                         .toggleStyle(.switch)
@@ -141,16 +183,25 @@ struct InspectorPanelView: View {
 
                 // Custom Video Wallpaper
                 sectionCard(title: "Custom Video", icon: "film.stack") {
-                    Text("Use your own looping MP4 or MOV file alongside the built-in Metal shaders.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text("Loop your own MP4 or MOV files seamlessly.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if !controller.isProUnlocked {
+                            proBadge("PRO")
+                        }
+                    }
 
                     HStack(spacing: 8) {
                         Button {
                             controller.importCustomVideo()
                         } label: {
-                            Label("Import Video…", systemImage: "plus.circle.fill")
-                                .frame(maxWidth: .infinity)
+                            Label(
+                                controller.isProUnlocked ? "Import Video…" : "Unlock Video Import",
+                                systemImage: controller.isProUnlocked ? "plus.circle.fill" : "crown.fill"
+                            )
+                            .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -164,6 +215,29 @@ struct InspectorPanelView: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .help("Remove custom video")
+                        }
+                    }
+                }
+
+                // Pro Tier Status Card
+                sectionCard(title: "LuminaWall Plan", icon: "crown.fill") {
+                    HStack {
+                        Text(controller.proStatus.badgeLabel)
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(controller.isProUnlocked ? Color.yellow : Color.secondary)
+                        Spacer()
+                        if controller.isProUnlocked {
+                            Button("Switch to Free") {
+                                controller.deactivateProToFree()
+                            }
+                            .buttonStyle(.link)
+                            .font(.system(size: 11))
+                        } else {
+                            Button("Upgrade") {
+                                controller.presentPaywall(for: .proWallpapers)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
                         }
                     }
                 }
@@ -194,6 +268,16 @@ struct InspectorPanelView: View {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func proBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 8.5, weight: .heavy))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(Color.yellow, in: Capsule())
     }
 
     @ViewBuilder

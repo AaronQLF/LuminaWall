@@ -10,29 +10,39 @@ final class WallpaperController {
     var settings: WallpaperSettings {
         didSet {
             guard settings != oldValue else { return }
-            let sanitized = settings.clampedCopy()
-            store.save(sanitized)
+            let effective = ProEntitlementStore.effectiveSettings(settings, isPro: isProUnlocked)
+            store.save(settings.clampedCopy())
 
-            let sourceChanged = sanitized.selectedWallpaperID != oldValue.selectedWallpaperID
-                || sanitized.customVideoPath != oldValue.customVideoPath
-                || (sanitized.isDesktopActive && !oldValue.isDesktopActive)
+            let sourceChanged = effective.selectedWallpaperID != oldValue.selectedWallpaperID
+                || effective.customVideoPath != oldValue.customVideoPath
+                || (effective.isDesktopActive && !oldValue.isDesktopActive)
 
             if sourceChanged {
                 let item = ShaderCatalog.wallpaper(
-                    forID: sanitized.selectedWallpaperID,
-                    customVideoPath: sanitized.customVideoPath
+                    forID: effective.selectedWallpaperID,
+                    customVideoPath: effective.customVideoPath
                 )
-                windowManager.apply(item: item, settings: sanitized)
+                windowManager.apply(item: item, settings: effective)
             } else {
-                windowManager.updateSettings(sanitized)
+                windowManager.updateSettings(effective)
             }
 
-            if sourceChanged || sanitized.isPlaying != oldValue.isPlaying || sanitized.isDesktopActive != oldValue.isDesktopActive {
+            if sourceChanged || effective.isPlaying != oldValue.isPlaying || effective.isDesktopActive != oldValue.isDesktopActive {
                 onStateUpdated?()
             }
         }
     }
 
+    // Pro Monetization & Paywall State
+    private(set) var proStatus: ProStatus
+    var isPaywallPresented: Bool = false
+    var paywallHighlightedFeature: ProFeature = .proWallpapers
+    var paywallSelectedPlan: ProPlan = .lifetime
+    var licenseKeyInput: String = ""
+    var licenseFeedbackMessage: String? = nil
+    var isLicenseFeedbackError: Bool = false
+
+    // Gallery Navigation State
     var selectedCategory: WallpaperCategory? = nil
     var searchQuery: String = ""
     var hoveredWallpaperID: String? = nil
@@ -42,14 +52,17 @@ final class WallpaperController {
 
     let stockWallpapers: [WallpaperItem] = ShaderCatalog.stockWallpapers
     @ObservationIgnored private let store = SettingsStore()
+    @ObservationIgnored private let entitlementStore = ProEntitlementStore()
     @ObservationIgnored private let windowManager = WallpaperWindowManager()
     @ObservationIgnored private var requestedThumbnails = Set<String>()
 
     @ObservationIgnored var onStateUpdated: (() -> Void)?
 
     init() {
+        let status = entitlementStore.loadStatus()
+        self.proStatus = status
         let loaded = store.load()
-        self.settings = loaded
+        self.settings = ProEntitlementStore.effectiveSettings(loaded, isPro: status.isProUnlocked)
 
         windowManager.onEffectivePlaybackStateChanged = { [weak self] playing, reason in
             guard let self else { return }
@@ -68,15 +81,29 @@ final class WallpaperController {
         }
     }
 
+    var isProUnlocked: Bool {
+        proStatus.isProUnlocked
+    }
+
+    var canStartFreeTrial: Bool {
+        !isProUnlocked && !entitlementStore.hasUsedTrial
+    }
+
+    var effectiveSettings: WallpaperSettings {
+        ProEntitlementStore.effectiveSettings(settings, isPro: isProUnlocked)
+    }
+
     var activeWallpaper: WallpaperItem {
-        ShaderCatalog.wallpaper(
-            forID: settings.selectedWallpaperID,
-            customVideoPath: settings.customVideoPath
+        let eff = effectiveSettings
+        return ShaderCatalog.wallpaper(
+            forID: eff.selectedWallpaperID,
+            customVideoPath: eff.customVideoPath
         )
     }
 
     var customVideoItem: WallpaperItem? {
-        guard let path = settings.customVideoPath,
+        guard isProUnlocked,
+              let path = settings.customVideoPath,
               FileManager.default.fileExists(atPath: path) else {
             return nil
         }
@@ -109,8 +136,71 @@ final class WallpaperController {
         return allWallpapers.filter { $0.category == category }.count
     }
 
+    func isLocked(_ item: WallpaperItem) -> Bool {
+        item.isPro && !isProUnlocked
+    }
+
+    // MARK: - Paywall & Entitlements
+
+    func presentPaywall(for feature: ProFeature) {
+        paywallHighlightedFeature = feature
+        licenseFeedbackMessage = nil
+        isLicenseFeedbackError = false
+        isPaywallPresented = true
+    }
+
+    func dismissPaywall() {
+        isPaywallPresented = false
+    }
+
+    func startFreeTrial() {
+        guard canStartFreeTrial else { return }
+        let expiry = Date().addingTimeInterval(7 * 86_400)
+        entitlementStore.markTrialUsed()
+        setProStatus(.trial(expiresAt: expiry))
+        isPaywallPresented = false
+    }
+
+    func activateLicenseKey() {
+        let trimmed = licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if ProLicenseValidator.isValid(trimmed) {
+            isLicenseFeedbackError = false
+            licenseFeedbackMessage = "LuminaWall Pro activated!"
+            setProStatus(.pro(plan: paywallSelectedPlan, licenseKey: trimmed))
+            licenseKeyInput = ""
+            isPaywallPresented = false
+        } else {
+            isLicenseFeedbackError = true
+            licenseFeedbackMessage = "Invalid key. Expected format: LUMINA-PRO-XXXX-YYYY"
+        }
+    }
+
+    func purchaseSelectedPlan() {
+        // Opens checkout or activates via StoreKit / web store; also supports direct license entry below.
+        if let checkoutURL = URL(string: "https://github.com/AaronQLF/LuminaWall#luminawall-pro") {
+            NSWorkspace.shared.open(checkoutURL)
+        }
+        isLicenseFeedbackError = false
+        licenseFeedbackMessage = "Complete checkout in browser, then paste your LUMINA-PRO key below—or start the 7-day free trial instantly."
+    }
+
+    func deactivateProToFree() {
+        setProStatus(.free)
+        settings = ProEntitlementStore.effectiveSettings(settings, isPro: false)
+    }
+
+    private func setProStatus(_ status: ProStatus) {
+        proStatus = status
+        entitlementStore.saveStatus(status)
+        let eff = ProEntitlementStore.effectiveSettings(settings, isPro: status.isProUnlocked)
+        windowManager.apply(item: activeWallpaper, settings: eff)
+        onStateUpdated?()
+    }
+
+    // MARK: - Desktop Engine & Selection
+
     func startDesktopEngine() {
-        windowManager.apply(item: activeWallpaper, settings: settings)
+        windowManager.apply(item: activeWallpaper, settings: effectiveSettings)
     }
 
     func ensureThumbnail(for item: WallpaperItem) {
@@ -135,21 +225,59 @@ final class WallpaperController {
     }
 
     func selectWallpaper(_ item: WallpaperItem) {
+        if isLocked(item) {
+            presentPaywall(for: .proWallpapers)
+            return
+        }
         var updated = settings
         updated.selectedWallpaperID = item.id
         updated.isDesktopActive = true
         settings = updated
     }
 
+    func setTargetFPS(_ hz: Int) {
+        if hz > 60 && !isProUnlocked {
+            presentPaywall(for: .highRefreshRate)
+            return
+        }
+        settings.targetFPS = hz
+    }
+
+    func setRenderScale(_ scale: Double) {
+        if scale > 0.75 && !isProUnlocked {
+            presentPaywall(for: .retinaQuality)
+            return
+        }
+        settings.renderScale = scale
+    }
+
+    func setMouseReactive(_ enabled: Bool) {
+        if enabled && !isProUnlocked {
+            presentPaywall(for: .mousePhysics)
+            return
+        }
+        settings.mouseReactive = enabled
+    }
+
+    func setShowOnAllDisplays(_ enabled: Bool) {
+        if enabled && !isProUnlocked {
+            presentPaywall(for: .multiMonitor)
+            return
+        }
+        settings.showOnAllDisplays = enabled
+    }
+
     func selectRandomWallpaper() {
-        let pool = filteredWallpapers.isEmpty ? stockWallpapers : filteredWallpapers
-        let candidates = pool.filter { $0.id != settings.selectedWallpaperID }
+        let basePool = filteredWallpapers.isEmpty ? stockWallpapers : filteredWallpapers
+        let unlockedPool = basePool.filter { !isLocked($0) }
+        let pool = unlockedPool.isEmpty ? stockWallpapers.filter { !$0.isPro } : unlockedPool
+        let candidates = pool.filter { $0.id != activeWallpaper.id }
         guard let next = candidates.randomElement() ?? pool.first else { return }
         selectWallpaper(next)
     }
 
     func selectAdjacentWallpaper(offset: Int) {
-        let list = allWallpapers
+        let list = allWallpapers.filter { !isLocked($0) }
         guard !list.isEmpty else { return }
         let currentIndex = list.firstIndex(where: { $0.id == activeWallpaper.id }) ?? 0
         let nextIndex = (currentIndex + offset + list.count) % list.count
@@ -173,6 +301,10 @@ final class WallpaperController {
     }
 
     func importCustomVideo() {
+        guard isProUnlocked else {
+            presentPaywall(for: .customVideo)
+            return
+        }
         let panel = NSOpenPanel()
         panel.title = "Choose Animated Video Wallpaper"
         panel.message = "Select an MP4, MOV, or M4V video file to loop seamlessly on your desktop."

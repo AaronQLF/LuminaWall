@@ -27,12 +27,28 @@ struct LuminaWallApp {
     private static func runSwitchingSmokeTest() {
         let controller = WallpaperController()
         let originalSettings = controller.settings
+        let originalStatus = controller.proStatus
         defer {
+            if !originalStatus.isProUnlocked {
+                controller.deactivateProToFree()
+            }
             controller.settings = originalSettings
             controller.shutdownDesktopEngine()
         }
 
-        // Exercise switching across all 12 stock wallpapers and every interactive control
+        // Verify Free paywall triggers cleanly on locked features
+        if !controller.isProUnlocked {
+            controller.setTargetFPS(240)
+            assert(controller.isPaywallPresented && controller.paywallHighlightedFeature == .highRefreshRate)
+            controller.dismissPaywall()
+
+            // Activate via generated license key to test all 56 Pro wallpapers + 240Hz
+            controller.licenseKeyInput = ProLicenseValidator.generateKey(payload: "SMKE")
+            controller.activateLicenseKey()
+            assert(controller.isProUnlocked)
+        }
+
+        // Exercise switching across all 56 stock wallpapers and every interactive control
         for item in controller.stockWallpapers {
             controller.selectWallpaper(item)
             assert(controller.activeWallpaper.id == item.id)
@@ -42,17 +58,18 @@ struct LuminaWallApp {
         controller.settings.speed = 1.75
         controller.settings.brightness = 0.85
         controller.settings.saturation = 1.2
-        controller.settings.targetFPS = 240
-        controller.settings.targetFPS = 144
-        controller.settings.targetFPS = 120
-        controller.settings.renderScale = 1.0
+        controller.setTargetFPS(240)
+        controller.setTargetFPS(144)
+        controller.setTargetFPS(120)
+        controller.setRenderScale(1.0)
+        controller.setMouseReactive(true)
         controller.selectRandomWallpaper()
         controller.selectAdjacentWallpaper(offset: 1)
         controller.selectAdjacentWallpaper(offset: -1)
         controller.toggleDesktopActive()
         controller.toggleDesktopActive()
         controller.resetVisualAdjustments()
-        print("Smoke test passed: switched across \(controller.stockWallpapers.count) wallpapers and all controls cleanly.")
+        print("Smoke test passed: verified paywall gating + switched across \(controller.stockWallpapers.count) wallpapers and 240Hz controls cleanly.")
     }
 
     @MainActor

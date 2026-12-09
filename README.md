@@ -31,6 +31,26 @@ swift test --disable-xctest --enable-swift-testing
 ```
 The test suite compiles all 12 Metal shaders on your Mac's GPU, verifies Swift/Metal uniform alignment, renders offscreen frames to verify rich non-blank visuals and frame-to-frame animation, and verifies settings persistence.
 
+## LuminaWall Pro
+
+| Feature | Free | LuminaWall Pro ($9.99 Lifetime / $2.99 mo) |
+| --- | --- | --- |
+| Built-in Metal Wallpapers | 18 flagship shaders | **All 56 wallpapers** |
+| Max Refresh Rate | 60 Hz | **120 / 144 / 240 Hz (Triple-Buffered)** |
+| Render Quality | Eco / Balanced | **Native Retina (100%)** |
+| Mouse-Reactive GPU Physics | — | **Full physics + strength control** |
+| Multi-Monitor Support | Primary display | **All connected displays** |
+| Custom Video Loops (MP4/MOV) | — | **Unlimited seamless loops** |
+
+Includes a **7-day full-access free trial** in-app and offline `LUMINA-PRO-XXXX-YYYY` license key activation.
+
+## Marketing Campaign Kit
+
+See [`marketing/`](marketing/) for the full launch kit:
+- [CAMPAIGN_STRATEGY.md](marketing/CAMPAIGN_STRATEGY.md) — Positioning, ICPs, 4-week launch plan, and freemium conversion funnel
+- [SOCIAL_AND_LAUNCH_COPY.md](marketing/SOCIAL_AND_LAUNCH_COPY.md) — Product Hunt, X/Twitter thread, Reddit posts, viral TikTok/Shorts scripts, and creator outreach email
+- [LANDING_PAGE.html](marketing/LANDING_PAGE.html) — Standalone interactive mouse-reactive marketing landing page
+
 ## Requirements
 
 - macOS 14.0 (Sonoma) or newer
