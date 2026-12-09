@@ -147,15 +147,18 @@ struct InspectorPanelView: View {
                         )
                         .toggleStyle(.switch)
                         if !controller.isProUnlocked {
-                            proBadge("PRO")
+                            proBadge("35% FREE")
                         }
                     }
 
                     if controller.effectiveSettings.mouseReactive {
                         sliderRow(
-                            label: "Mouse Strength",
-                            valueText: String(format: "%.0f%%", controller.settings.mouseReactivity * 100),
-                            value: $controller.settings.mouseReactivity,
+                            label: controller.isProUnlocked ? "Mouse Strength" : "Mouse Strength (35%+ PRO)",
+                            valueText: String(format: "%.0f%%", controller.effectiveSettings.mouseReactivity * 100),
+                            value: Binding(
+                                get: { controller.effectiveSettings.mouseReactivity },
+                                set: { controller.setMouseReactivity($0) }
+                            ),
                             range: 0.2...2.0
                         )
                     }

@@ -134,10 +134,13 @@ struct GalleryWindowView: View {
     }
 
     private var heroPreviewCard: some View {
-        ZStack(alignment: .bottomLeading) {
+        let heroItem = controller.heroWallpaper
+        let previewingPro = controller.isPreviewingLockedPro
+
+        return ZStack(alignment: .bottomLeading) {
             LiveWallpaperPreview(
-                item: controller.activeWallpaper,
-                settings: controller.effectiveSettings,
+                item: heroItem,
+                settings: controller.heroPreviewSettings,
                 isPlaying: controller.settings.isPlaying
             )
             .frame(height: 235)
@@ -145,7 +148,7 @@ struct GalleryWindowView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             LinearGradient(
-                colors: [.clear, .black.opacity(0.72)],
+                colors: [.clear, .black.opacity(0.76)],
                 startPoint: .center,
                 endPoint: .bottom
             )
@@ -155,85 +158,138 @@ struct GalleryWindowView: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(controller.settings.isDesktopActive ? "LIVE ON DESKTOP" : "PREVIEW ONLY")
-                            .font(.system(size: 10, weight: .bold))
+                        if previewingPro {
+                            HStack(spacing: 4) {
+                                Image(systemName: "crown.fill")
+                                Text("PRO LIVE PREVIEW")
+                            }
+                            .font(.system(size: 10, weight: .heavy))
                             .tracking(0.8)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(
-                                controller.settings.isDesktopActive
-                                    ? Color.green.opacity(0.85)
-                                    : Color.orange.opacity(0.85),
-                                in: Capsule()
-                            )
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3.5)
+                            .background(Color.yellow, in: Capsule())
                             .foregroundStyle(.black)
+                        } else {
+                            Text(controller.settings.isDesktopActive ? "LIVE ON DESKTOP" : "PREVIEW ONLY")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(0.8)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(
+                                    controller.settings.isDesktopActive
+                                        ? Color.green.opacity(0.85)
+                                        : Color.orange.opacity(0.85),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(.black)
+                        }
 
                         Label(
-                            controller.activeWallpaper.category.rawValue,
-                            systemImage: controller.activeWallpaper.category.symbolName
+                            heroItem.category.rawValue,
+                            systemImage: heroItem.category.symbolName
                         )
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.88))
                     }
 
-                    Text(controller.activeWallpaper.name)
+                    Text(heroItem.name)
                         .font(.system(size: 24, weight: .bold))
                         .foregroundStyle(.white)
 
-                    Text(controller.activeWallpaper.subtitle)
+                    Text(previewingPro ? "Move your mouse across the preview to test Pro physics — unlock to apply to your desktop." : heroItem.subtitle)
                         .font(.system(size: 12.5))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(.white.opacity(0.84))
                 }
 
                 Spacer()
 
-                HStack(spacing: 8) {
-                    Button {
-                        controller.selectAdjacentWallpaper(offset: -1)
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.bordered)
-                    .help("Previous wallpaper")
+                if previewingPro {
+                    HStack(spacing: 8) {
+                        Button("Back") {
+                            controller.exitProPreview()
+                        }
+                        .buttonStyle(.bordered)
 
-                    Button {
-                        controller.selectAdjacentWallpaper(offset: 1)
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .frame(width: 28, height: 28)
+                        Button {
+                            controller.presentPaywall(for: .proWallpapers)
+                        } label: {
+                            Label("Unlock & Apply", systemImage: "crown.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color(red: 1.0, green: 0.82, blue: 0.28), Color(red: 1.0, green: 0.54, blue: 0.14)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    ),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(.black)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.bordered)
-                    .help("Next wallpaper")
+                } else {
+                    HStack(spacing: 8) {
+                        Button {
+                            controller.selectAdjacentWallpaper(offset: -1)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.bordered)
+                        .help("Previous wallpaper")
+
+                        Button {
+                            controller.selectAdjacentWallpaper(offset: 1)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.bordered)
+                        .help("Next wallpaper")
+                    }
                 }
             }
             .padding(18)
         }
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                .strokeBorder(previewingPro ? Color.yellow.opacity(0.65) : Color.white.opacity(0.14), lineWidth: previewingPro ? 1.8 : 1)
         )
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
     }
 
     private var categoryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                categoryPill(
-                    title: "All",
-                    count: controller.count(for: nil),
-                    icon: "square.grid.2x2.fill",
-                    category: nil
-                )
-                ForEach(WallpaperCategory.allCases) { category in
+        HStack(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
                     categoryPill(
-                        title: category.rawValue,
-                        count: controller.count(for: category),
-                        icon: category.symbolName,
-                        category: category
+                        title: "All",
+                        count: controller.count(for: nil),
+                        icon: "square.grid.2x2.fill",
+                        category: nil
                     )
+                    ForEach(WallpaperCategory.allCases) { category in
+                        categoryPill(
+                            title: category.rawValue,
+                            count: controller.count(for: category),
+                            icon: category.symbolName,
+                            category: category
+                        )
+                    }
                 }
             }
+
+            // Tier filter (All / Free / Pro)
+            Picker("Tier", selection: $controller.tierFilter) {
+                Text("All").tag(WallpaperTierFilter.all)
+                Text("Free (\(controller.freeWallpaperCount))").tag(WallpaperTierFilter.free)
+                Text("Pro (\(controller.proWallpaperCount))").tag(WallpaperTierFilter.pro)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 195)
         }
     }
 
@@ -277,6 +333,7 @@ struct GalleryWindowView: View {
                     .font(.headline)
                 Button("Clear Filter") {
                     controller.selectedCategory = nil
+                    controller.tierFilter = .all
                     controller.searchQuery = ""
                 }
                 .buttonStyle(.bordered)
@@ -290,6 +347,7 @@ struct GalleryWindowView: View {
                         item: item,
                         thumbnail: controller.thumbnails[item.id],
                         isSelected: controller.activeWallpaper.id == item.id,
+                        isPreviewing: controller.previewingProWallpaper?.id == item.id,
                         isHovered: controller.hoveredWallpaperID == item.id,
                         isLocked: controller.isLocked(item),
                         onAppearCard: {

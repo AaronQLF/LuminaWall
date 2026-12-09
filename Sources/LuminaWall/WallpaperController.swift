@@ -4,6 +4,14 @@ import LuminaWallCore
 import Observation
 import UniformTypeIdentifiers
 
+enum WallpaperTierFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case free = "Free"
+    case pro = "Pro"
+
+    var id: String { rawValue }
+}
+
 @MainActor
 @Observable
 final class WallpaperController {
@@ -44,8 +52,11 @@ final class WallpaperController {
 
     // Gallery Navigation State
     var selectedCategory: WallpaperCategory? = nil
+    var tierFilter: WallpaperTierFilter = .all
     var searchQuery: String = ""
     var hoveredWallpaperID: String? = nil
+    /// Allows Free users to watch any locked Pro wallpaper live in the Gallery hero stage before unlocking.
+    var previewingProWallpaper: WallpaperItem? = nil
     private(set) var thumbnails: [String: NSImage] = [:]
     private(set) var isEffectivelyPlaying: Bool = true
     private(set) var statusMessage: String? = nil
@@ -101,6 +112,28 @@ final class WallpaperController {
         )
     }
 
+    /// The wallpaper displayed in the Gallery hero preview (either the live desktop wallpaper or a live Pro preview).
+    var heroWallpaper: WallpaperItem {
+        if let preview = previewingProWallpaper, !isProUnlocked {
+            return preview
+        }
+        return activeWallpaper
+    }
+
+    var isPreviewingLockedPro: Bool {
+        previewingProWallpaper != nil && !isProUnlocked
+    }
+
+    var heroPreviewSettings: WallpaperSettings {
+        var s = effectiveSettings
+        if isPreviewingLockedPro {
+            // Showcase full mouse-reactive physics inside the live Pro preview stage
+            s.mouseReactive = true
+            s.mouseReactivity = max(s.mouseReactivity, 1.15)
+        }
+        return s
+    }
+
     var customVideoItem: WallpaperItem? {
         guard isProUnlocked,
               let path = settings.customVideoPath,
@@ -119,16 +152,38 @@ final class WallpaperController {
     }
 
     var filteredWallpapers: [WallpaperItem] {
-        allWallpapers.filter { item in
+        let filtered = allWallpapers.filter { item in
             let matchesCategory = selectedCategory == nil || item.category == selectedCategory
+            let matchesTier: Bool
+            switch tierFilter {
+            case .all: matchesTier = true
+            case .free: matchesTier = !item.isPro
+            case .pro: matchesTier = item.isPro
+            }
             let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let matchesSearch = query.isEmpty
                 || item.name.lowercased().contains(query)
                 || item.subtitle.lowercased().contains(query)
                 || item.category.rawValue.lowercased().contains(query)
                 || item.tags.contains(where: { $0.lowercased().contains(query) })
-            return matchesCategory && matchesSearch
+            return matchesCategory && matchesTier && matchesSearch
         }
+        // When browsing All on Free tier, place Free daily-drivers first so users never hit a wall of locks,
+        // while keeping Pro showstoppers immediately discoverable right below.
+        if tierFilter == .all && !isProUnlocked {
+            let freeOnes = filtered.filter { !$0.isPro }
+            let proOnes = filtered.filter { $0.isPro }
+            return freeOnes + proOnes
+        }
+        return filtered
+    }
+
+    var freeWallpaperCount: Int {
+        stockWallpapers.filter { !$0.isPro }.count
+    }
+
+    var proWallpaperCount: Int {
+        stockWallpapers.filter { $0.isPro }.count
     }
 
     func count(for category: WallpaperCategory?) -> Int {
@@ -192,8 +247,21 @@ final class WallpaperController {
     private func setProStatus(_ status: ProStatus) {
         proStatus = status
         entitlementStore.saveStatus(status)
-        let eff = ProEntitlementStore.effectiveSettings(settings, isPro: status.isProUnlocked)
-        windowManager.apply(item: activeWallpaper, settings: eff)
+        // If user just unlocked Pro while previewing a Pro wallpaper, apply it to their desktop automatically!
+        if status.isProUnlocked, let pending = previewingProWallpaper {
+            previewingProWallpaper = nil
+            var updated = settings
+            updated.selectedWallpaperID = pending.id
+            updated.isDesktopActive = true
+            updated.mouseReactive = true
+            if updated.mouseReactivity < 0.8 {
+                updated.mouseReactivity = 1.0
+            }
+            settings = updated
+        } else {
+            let eff = ProEntitlementStore.effectiveSettings(settings, isPro: status.isProUnlocked)
+            windowManager.apply(item: activeWallpaper, settings: eff)
+        }
         onStateUpdated?()
     }
 
@@ -226,13 +294,24 @@ final class WallpaperController {
 
     func selectWallpaper(_ item: WallpaperItem) {
         if isLocked(item) {
-            presentPaywall(for: .proWallpapers)
+            if previewingProWallpaper?.id == item.id {
+                // Second click on an already-previewed Pro wallpaper opens the upgrade sheet directly
+                presentPaywall(for: .proWallpapers)
+            } else {
+                // First click loads live animated preview in the Hero stage so users can try it!
+                previewingProWallpaper = item
+            }
             return
         }
+        previewingProWallpaper = nil
         var updated = settings
         updated.selectedWallpaperID = item.id
         updated.isDesktopActive = true
         settings = updated
+    }
+
+    func exitProPreview() {
+        previewingProWallpaper = nil
     }
 
     func setTargetFPS(_ hz: Int) {
@@ -252,11 +331,19 @@ final class WallpaperController {
     }
 
     func setMouseReactive(_ enabled: Bool) {
-        if enabled && !isProUnlocked {
+        settings.mouseReactive = enabled
+        if enabled && !isProUnlocked && settings.mouseReactivity > 0.35 {
+            settings.mouseReactivity = 0.35
+        }
+    }
+
+    func setMouseReactivity(_ value: Double) {
+        if value > 0.35 && !isProUnlocked {
+            settings.mouseReactivity = 0.35
             presentPaywall(for: .mousePhysics)
             return
         }
-        settings.mouseReactive = enabled
+        settings.mouseReactivity = value
     }
 
     func setShowOnAllDisplays(_ enabled: Bool) {

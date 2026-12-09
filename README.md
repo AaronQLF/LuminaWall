@@ -35,10 +35,11 @@ The test suite compiles all 12 Metal shaders on your Mac's GPU, verifies Swift/M
 
 | Feature | Free | LuminaWall Pro ($9.99 Lifetime / $2.99 mo) |
 | --- | --- | --- |
-| Built-in Metal Wallpapers | 18 flagship shaders | **All 56 wallpapers** |
+| Built-in Metal Wallpapers | **14 curated daily drivers** (all 5 categories) | **All 56 wallpapers** (+42 Pro exclusives incl. Black Holes, Lightning Storms & Warp Tunnels) |
+| Live Pro Preview | Try any Pro shader live in Gallery | Apply any Pro shader to Desktop instantly |
 | Max Refresh Rate | 60 Hz | **120 / 144 / 240 Hz (Triple-Buffered)** |
 | Render Quality | Eco / Balanced | **Native Retina (100%)** |
-| Mouse-Reactive GPU Physics | — | **Full physics + strength control** |
+| Mouse-Reactive GPU Physics | Subtle 35% preview | **Full 200% interactive strength** |
 | Multi-Monitor Support | Primary display | **All connected displays** |
 | Custom Video Loops (MP4/MOV) | — | **Unlimited seamless loops** |
 

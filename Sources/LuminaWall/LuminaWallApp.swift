@@ -36,16 +36,27 @@ struct LuminaWallApp {
             controller.shutdownDesktopEngine()
         }
 
-        // Verify Free paywall triggers cleanly on locked features
+        // Verify Free live Pro preview + paywall triggers cleanly on locked features
         if !controller.isProUnlocked {
+            if let blackHole = controller.stockWallpapers.first(where: { $0.id == "blackhole-gargantua" }) {
+                controller.selectWallpaper(blackHole)
+                assert(controller.isPreviewingLockedPro && controller.heroWallpaper.id == blackHole.id)
+                assert(controller.activeWallpaper.id != blackHole.id)
+                // Second click triggers paywall
+                controller.selectWallpaper(blackHole)
+                assert(controller.isPaywallPresented && controller.paywallHighlightedFeature == .proWallpapers)
+                controller.dismissPaywall()
+            }
+
             controller.setTargetFPS(240)
             assert(controller.isPaywallPresented && controller.paywallHighlightedFeature == .highRefreshRate)
             controller.dismissPaywall()
 
-            // Activate via generated license key to test all 56 Pro wallpapers + 240Hz
+            // Activate via generated license key — auto-applies the previewed Pro wallpaper!
             controller.licenseKeyInput = ProLicenseValidator.generateKey(payload: "SMKE")
             controller.activateLicenseKey()
             assert(controller.isProUnlocked)
+            assert(controller.activeWallpaper.id == "blackhole-gargantua")
         }
 
         // Exercise switching across all 56 stock wallpapers and every interactive control

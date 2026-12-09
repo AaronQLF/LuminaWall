@@ -23,9 +23,9 @@ public enum ProFeature: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var subtitle: String {
         switch self {
-        case .proWallpapers: return "Unlock all 38 exclusive Space, Sci-Fi, Storm & Mandala shaders"
+        case .proWallpapers: return "Unlock all 42 Pro exclusives: Black Holes, Lightning Storms, Warp Tunnels & collector editions"
         case .highRefreshRate: return "Triple-buffered ultra-smooth playback up to 240 Hz"
-        case .mousePhysics: return "Real-time swirls, lightning arcs, glass wipe & tunnel steering"
+        case .mousePhysics: return "Full 200% interactive physics (Free includes subtle 35% preview)"
         case .retinaQuality: return "Pixel-perfect full native resolution on XDR & 5K/6K displays"
         case .multiMonitor: return "Independent Metal rendering across every connected display"
         case .customVideo: return "Hardware-decoded seamless looping for your own videos"
@@ -208,6 +208,7 @@ public final class ProEntitlementStore: Sendable {
     }
 
     /// Enforces Free-tier caps when Pro is not active so the paywall is respected at the engine level.
+    /// Free users still enjoy a subtle 35% taste of mouse reactivity so they can feel the physics before upgrading.
     public static func effectiveSettings(
         _ raw: WallpaperSettings,
         isPro: Bool
@@ -221,7 +222,9 @@ public final class ProEntitlementStore: Sendable {
         if effective.renderScale > 0.75 {
             effective.renderScale = 0.75
         }
-        effective.mouseReactive = false
+        if effective.mouseReactive && effective.mouseReactivity > 0.35 {
+            effective.mouseReactivity = 0.35
+        }
         effective.showOnAllDisplays = false
 
         if effective.selectedWallpaperID == ShaderCatalog.customVideoWallpaperID {

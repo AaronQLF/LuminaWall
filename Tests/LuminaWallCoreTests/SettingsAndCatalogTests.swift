@@ -82,8 +82,24 @@ struct SettingsAndCatalogTests {
         let items = ShaderCatalog.stockWallpapers
         let freeItems = items.filter { !$0.isPro }
         let proItems = items.filter { $0.isPro }
-        #expect(freeItems.count == 18)
-        #expect(proItems.count == 38)
+        #expect(freeItems.count == 14)
+        #expect(proItems.count == 42)
+
+        // Every category has Free gateway wallpapers AND Pro showstoppers
+        for category in WallpaperCategory.allCases {
+            let catFree = freeItems.filter { $0.category == category }
+            let catPro = proItems.filter { $0.category == category }
+            #expect(catFree.count >= 2, "Category \(category) should have at least 2 Free wallpapers")
+            #expect(catPro.count >= 3, "Category \(category) should have at least 3 Pro wallpapers")
+        }
+
+        // Signature showstopper series (Black Holes, Lightning Storms, Warp Tunnels) are 100% Pro-exclusive
+        for proSeries in ["wallpaper_black_hole", "wallpaper_storm_lightning", "wallpaper_quantum_tunnel"] {
+            let seriesItems = items.filter { $0.shaderFunctionName == proSeries }
+            #expect(seriesItems.count == 4)
+            let allPro = seriesItems.allSatisfy(\.isPro)
+            #expect(allPro)
+        }
 
         // License validator accepts generated keys and rejects tampered/malformed keys
         let validKey = ProLicenseValidator.generateKey(payload: "A7K9")
@@ -92,7 +108,7 @@ struct SettingsAndCatalogTests {
         #expect(!ProLicenseValidator.isValid("LUMINA-PRO-A7K9-ZZZZ"))
         #expect(!ProLicenseValidator.isValid("INVALID-KEY"))
 
-        // Free tier enforces caps at the engine level
+        // Free tier enforces caps at the engine level (including 35% subtle mouse preview cap)
         let proWallpaperID = proItems[0].id
         let maxed = WallpaperSettings(
             selectedWallpaperID: proWallpaperID,
@@ -106,7 +122,8 @@ struct SettingsAndCatalogTests {
         let freeEffective = ProEntitlementStore.effectiveSettings(maxed, isPro: false)
         #expect(freeEffective.targetFPS == 60)
         #expect(freeEffective.renderScale == 0.75)
-        #expect(freeEffective.mouseReactive == false)
+        #expect(freeEffective.mouseReactive == true)
+        #expect(abs(freeEffective.mouseReactivity - 0.35) < 0.001)
         #expect(freeEffective.showOnAllDisplays == false)
         #expect(freeEffective.selectedWallpaperID == WallpaperSettings.defaultWallpaperID)
 
@@ -115,6 +132,7 @@ struct SettingsAndCatalogTests {
         #expect(proEffective.targetFPS == 240)
         #expect(proEffective.renderScale == 1.0)
         #expect(proEffective.mouseReactive == true)
+        #expect(abs(proEffective.mouseReactivity - 1.8) < 0.001)
         #expect(proEffective.showOnAllDisplays == true)
         #expect(proEffective.selectedWallpaperID == proWallpaperID)
 

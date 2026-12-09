@@ -6,6 +6,7 @@ struct WallpaperCardView: View {
     let item: WallpaperItem
     let thumbnail: NSImage?
     let isSelected: Bool
+    let isPreviewing: Bool
     let isHovered: Bool
     let isLocked: Bool
     let onAppearCard: () -> Void
@@ -47,6 +48,16 @@ struct WallpaperCardView: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(Color.accentColor, in: Capsule())
+                        } else if isPreviewing {
+                            HStack(spacing: 4) {
+                                Image(systemName: "eye.fill")
+                                Text("Previewing")
+                            }
+                            .font(.system(size: 9.5, weight: .heavy))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.yellow, in: Capsule())
                         } else if isLocked {
                             HStack(spacing: 4) {
                                 Image(systemName: "crown.fill")
@@ -64,6 +75,14 @@ struct WallpaperCardView: View {
                                 ),
                                 in: Capsule()
                             )
+                        } else {
+                            Text("FREE")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3.5)
+                                .background(Color.green.opacity(0.32), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Color.green.opacity(0.55), lineWidth: 0.8))
                         }
                     }
                     .padding(8)
@@ -103,8 +122,8 @@ struct WallpaperCardView: View {
                     .strokeBorder(
                         isSelected
                             ? Color.accentColor
-                            : (isHovered ? Color.white.opacity(0.35) : Color.white.opacity(0.10)),
-                        lineWidth: isSelected ? 2.2 : 1.0
+                            : (isPreviewing ? Color.yellow : (isHovered ? Color.white.opacity(0.35) : Color.white.opacity(0.10))),
+                        lineWidth: (isSelected || isPreviewing) ? 2.2 : 1.0
                     )
             )
             .shadow(
