@@ -1,8 +1,13 @@
+import AppKit
 import LuminaWallCore
 import SwiftUI
 
 struct InspectorPanelView: View {
     @Bindable var controller: WallpaperController
+
+    private var maxDisplayRefreshRate: Int {
+        NSScreen.screens.map(\.maximumFramesPerSecond).max() ?? 60
+    }
 
     var body: some View {
         ScrollView {
@@ -31,7 +36,7 @@ struct InspectorPanelView: View {
                             Circle()
                                 .fill(Color.green)
                                 .frame(width: 7, height: 7)
-                            Text("Running on Metal GPU (\(controller.settings.targetFPS) fps)")
+                            Text("Running on Metal GPU (\(controller.settings.targetFPS) Hz)")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -75,16 +80,26 @@ struct InspectorPanelView: View {
                 // Performance & Displays
                 sectionCard(title: "Performance & Power", icon: "bolt.fill") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Frame Rate")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Picker("Frame Rate", selection: $controller.settings.targetFPS) {
-                            Text("24 fps").tag(24)
-                            Text("30 fps").tag(30)
-                            Text("60 fps").tag(60)
+                        HStack {
+                            Text("Refresh Rate")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(controller.settings.targetFPS) Hz")
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.primary)
+                        }
+                        Picker("Refresh Rate", selection: $controller.settings.targetFPS) {
+                            ForEach(WallpaperSettings.supportedRefreshRates, id: \.self) { hz in
+                                Text("\(hz)").tag(hz)
+                            }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+
+                        Text("Display max: \(maxDisplayRefreshRate) Hz")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {

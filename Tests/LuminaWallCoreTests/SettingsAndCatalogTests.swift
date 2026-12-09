@@ -39,7 +39,7 @@ struct SettingsAndCatalogTests {
             speed: 99.0,
             brightness: -5.0,
             saturation: 10.0,
-            targetFPS: 144,
+            targetFPS: 999,
             renderScale: 4.0,
             mouseReactive: false,
             pauseOnBattery: true,
@@ -58,6 +58,14 @@ struct SettingsAndCatalogTests {
         #expect(abs(loaded.saturation - 1.6) < 0.001)
         #expect(loaded.targetFPS == 60)
         #expect(abs(loaded.renderScale - 1.0) < 0.001)
+
+        // Verify high refresh rates (120Hz, 144Hz, 240Hz) persist without clamping down
+        for hz in [24, 30, 60, 120, 144, 240] {
+            var hi = loaded
+            hi.targetFPS = hz
+            store.save(hi)
+            #expect(store.load().targetFPS == hz)
+        }
     }
 
     @Test("Missing custom video falls back cleanly to default wallpaper")

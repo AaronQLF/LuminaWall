@@ -41,6 +41,10 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
     public var preferredFPS: Int = 60 {
         didSet {
             mtkView.preferredFramesPerSecond = preferredFPS
+            if let metalLayer = mtkView.layer as? CAMetalLayer {
+                // Triple-buffering prevents frame stalls at 120Hz–240Hz
+                metalLayer.maximumDrawableCount = preferredFPS > 60 ? 3 : 2
+            }
         }
     }
 
@@ -61,6 +65,9 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
         mtkView.isPaused = false
         mtkView.autoResizeDrawable = false
         mtkView.framebufferOnly = true
+        if let metalLayer = mtkView.layer as? CAMetalLayer {
+            metalLayer.maximumDrawableCount = 3
+        }
         mtkView.delegate = self
 
         addSubview(mtkView)
@@ -157,15 +164,15 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
         }
 
         let prevMouse = smoothedMouse
-        let smoothFactor = min(1.0, max(0.05, dt * (cursorInsideSurface ? 13.0 : 4.0)))
+        let smoothFactor = 1.0 - exp(-dt * (cursorInsideSurface ? 15.0 : 4.5))
         smoothedMouse = smoothedMouse + (target - smoothedMouse) * smoothFactor
 
-        let rawVel = (smoothedMouse - prevMouse) / max(dt, 1.0 / 120.0)
+        let rawVel = (smoothedMouse - prevMouse) / max(dt, 1.0 / 480.0)
         let clampedVel = SIMD2<Float>(
             min(max(rawVel.x, -4.0), 4.0),
             min(max(rawVel.y, -4.0), 4.0)
         )
-        let velSmooth = min(1.0, max(0.05, dt * 9.0))
+        let velSmooth = 1.0 - exp(-dt * 10.0)
         smoothedVelocity = smoothedVelocity + (clampedVel - smoothedVelocity) * velSmooth
 
         let speedMag = simd_length(smoothedVelocity)
@@ -174,7 +181,7 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
         mouseEnergy = max(energyBoost, mouseEnergy * energyDecay)
 
         let targetReactivity = (mouseReactive && cursorInsideSurface) ? mouseReactivity : 0.0
-        let reactSmooth = min(1.0, max(0.04, dt * 6.0))
+        let reactSmooth = 1.0 - exp(-dt * 6.5)
         smoothedReactivity = smoothedReactivity + (targetReactivity - smoothedReactivity) * reactSmooth
     }
 
@@ -201,7 +208,7 @@ public final class MetalWallpaperView: NSView, MTKViewDelegate {
         if isPlaying {
             elapsedTime += clampedDelta * Double(speed)
         }
-        updateMousePosition(dt: Float(max(clampedDelta, 1.0 / 60.0)))
+        updateMousePosition(dt: Float(max(clampedDelta, 1.0 / 480.0)))
 
         let width = Float(max(view.drawableSize.width, 1))
         let height = Float(max(view.drawableSize.height, 1))

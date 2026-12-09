@@ -42,7 +42,9 @@ struct LuminaWallApp {
         controller.settings.speed = 1.75
         controller.settings.brightness = 0.85
         controller.settings.saturation = 1.2
-        controller.settings.targetFPS = 30
+        controller.settings.targetFPS = 240
+        controller.settings.targetFPS = 144
+        controller.settings.targetFPS = 120
         controller.settings.renderScale = 1.0
         controller.selectRandomWallpaper()
         controller.selectAdjacentWallpaper(offset: 1)

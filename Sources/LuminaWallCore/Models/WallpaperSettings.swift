@@ -17,6 +17,7 @@ public struct WallpaperSettings: Codable, Equatable, Sendable {
     public var isDesktopActive: Bool
 
     public static let defaultWallpaperID = "liquid-silk"
+    public static let supportedRefreshRates: [Int] = [24, 30, 60, 120, 144, 240]
 
     public init(
         selectedWallpaperID: String = WallpaperSettings.defaultWallpaperID,
@@ -73,7 +74,7 @@ public struct WallpaperSettings: Codable, Equatable, Sendable {
         speed = min(max(speed, 0.15), 2.5)
         brightness = min(max(brightness, 0.25), 1.2)
         saturation = min(max(saturation, 0.35), 1.6)
-        if ![24, 30, 60].contains(targetFPS) {
+        if !Self.supportedRefreshRates.contains(targetFPS) {
             targetFPS = 60
         }
         renderScale = min(max(renderScale, 0.5), 1.0)
